@@ -28,6 +28,9 @@ Initial release of the atomic payment primitives kit.
 - Public documentation: README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, and
   CI workflows for formatting, vet, race tests, module drift, CodeQL, and
   releases.
+- `internal/boundary`: AST/dependency gate asserted by `go test ./...` (no
+  HTTP server/client imports, no SQL/database access, no `main` packages, no
+  `.sql` files).
 
 ### Fixed
 
