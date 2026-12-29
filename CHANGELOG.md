@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `webhook`: `HeadersFromMap` / new `HeadersFromValues` clear conflicting
   duplicate headers so verification fails closed instead of depending on map
   iteration order.
-- CI: `go test -race -count=1` disables the test cache.
+- CI: `go test -race -count=1` disables the test cache; removed the
+  best-effort macOS job (queue cancellations made the workflow red).
 
 - `webhook`: `Verifier.Verify` now enforces the 32-byte minimum secret like
   `Sign`/`Verify`; timestamp range is bounded (1..`MaxTimestampMs`, `Sign`
