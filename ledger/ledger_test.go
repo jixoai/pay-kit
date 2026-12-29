@@ -115,7 +115,7 @@ func TestIdempotencyKeys(t *testing.T) {
 			t.Fatalf("ValidateIdempotencyKey(%q) = %q, %v", key, got, err)
 		}
 	}
-	for _, bad := range []string{"", " lead", "trail ", "a\x00b", "a\nb", "a\tb", "a\x7fb", string([]byte{0xff})} {
+	for _, bad := range []string{"", " lead", "trail ", "a\x00b", "a\nb", "a\tb", "a\x7fb", "a\u0085b", "a\u009fb", string([]byte{0xff})} {
 		if _, err := ledger.ValidateIdempotencyKey(bad); err == nil {
 			t.Fatalf("ValidateIdempotencyKey(%q) accepted", bad)
 		} else {

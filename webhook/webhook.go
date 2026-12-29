@@ -217,6 +217,27 @@ func HeadersFromValues(values map[string][]string) Headers {
 	})
 }
 
+// asciiEqualFold compares ASCII header names case-insensitively without
+// Unicode folding (so a non-ASCII rune can never match an ASCII header name).
+func asciiEqualFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		ca, cb := a[i], b[i]
+		if 'a' <= ca && ca <= 'z' {
+			ca -= 'a' - 'A'
+		}
+		if 'a' <= cb && cb <= 'z' {
+			cb -= 'a' - 'A'
+		}
+		if ca != cb {
+			return false
+		}
+	}
+	return true
+}
+
 func headersFromPairs(iter func(func(string, string) bool)) Headers {
 	want := [...]string{
 		HeaderVersion, HeaderKeyID, HeaderTimestamp, HeaderDeliveryID,
@@ -226,7 +247,7 @@ func headersFromPairs(iter func(func(string, string) bool)) Headers {
 	var seen [7]int
 	iter(func(key, value string) bool {
 		for i, name := range want {
-			if strings.EqualFold(key, name) {
+			if asciiEqualFold(key, name) {
 				seen[i]++
 				if seen[i] > 1 {
 					got[i] = ""

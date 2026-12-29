@@ -375,6 +375,16 @@ func TestPayloadValidation(t *testing.T) {
 	if launch != wantLaunch {
 		t.Fatalf("LaunchURL = %q, want %q", launch, wantLaunch)
 	}
+	// JavaScript encodeURIComponent leaves !*'() literal while Go QueryEscape
+	// escapes them; assert the PerPay-compatible escaping explicitly.
+	special, err := qr.LaunchURL("https://qr.alipay.com/fkx123?t=1&x=a!*'()~")
+	if err != nil {
+		t.Fatalf("LaunchURL special: %v", err)
+	}
+	wantSpecial := "alipays://platformapi/startapp?saId=10000007&qrcode=https%3A%2F%2Fqr.alipay.com%2Ffkx123%3Ft%3D1%26x%3Da!*'()~"
+	if special != wantSpecial {
+		t.Fatalf("LaunchURL special = %q, want %q", special, wantSpecial)
+	}
 	if _, err := qr.LaunchURL("https://example.com/x"); err == nil {
 		t.Fatal("LaunchURL accepted non-Alipay link")
 	}

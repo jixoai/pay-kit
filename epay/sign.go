@@ -472,8 +472,9 @@ func ValidateParam(value string) error {
 }
 
 // ValidateCreate checks the common create-order field constraints present in
-// params: out_trade_no, money, and name truncation length. It does not
-// impose a whitelist; compose with ValidateCreateFields.
+// params: out_trade_no, money, name (non-empty, valid UTF-8, no control
+// characters, at most MaxFormBytes before truncation), and optional param. It
+// does not impose a whitelist; compose with ValidateCreateFields.
 func ValidateCreate(params Params) error {
 	if err := ValidateOutTradeNo(params["out_trade_no"]); err != nil {
 		return err
@@ -484,6 +485,9 @@ func ValidateCreate(params Params) error {
 	name := params["name"]
 	if name == "" || strings.TrimSpace(name) == "" {
 		return newError(CodeMissingParameter, "name parameter is missing")
+	}
+	if len(name) > MaxFormBytes {
+		return newError(CodeInvalidParameter, "name is too long")
 	}
 	if !utf8.ValidString(name) {
 		return newError(CodeInvalidParameter, "name must be valid UTF-8")

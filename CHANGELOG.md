@@ -33,6 +33,13 @@ Initial release of the atomic payment primitives kit.
   `.sql` files).
 
 ### Fixed
+- `qr`: `Mask=-1` (auto) stays auto when `MaskSet` is false; `LaunchURL` test
+  pins `!*'()` literal escaping against Go `QueryEscape`.
+- `epay`: `ValidateCreate` enforces the `MaxFormBytes` bound on `name` again
+  (documented truncation-length guard).
+- `ledger`: tests cover C1 control characters in idempotency keys.
+- `webhook`: header name matching is ASCII-only case folding (no Unicode
+  folding such as U+017F matching `s`).
 
 - `epay`: `AssertTimestamp` rejects out-of-range server clocks and compares
   with clamped bounds (no int64 overflow); `TruncateName` replaces invalid

@@ -257,9 +257,10 @@ func Encode(data []byte, options EncodeOptions) (*Code, error) {
 	fixedMask := -1
 	if options.AutoMask {
 		fixedMask = -1
-	} else if options.MaskSet || options.Mask != 0 {
-		// A non-zero Mask always selects that pattern (MaskSet is only needed
-		// to force mask 0, which is indistinguishable from the zero value).
+	} else if options.MaskSet || options.Mask > 0 {
+		// A positive Mask selects that pattern without MaskSet; Mask=-1 is auto
+		// and Mask=0 requires MaskSet because it is indistinguishable from the
+		// zero value.
 		fixedMask = options.Mask
 		if fixedMask < 0 || fixedMask > 7 {
 			return nil, newError(CodeInvalidMask, "explicit mask must be 0..7")
