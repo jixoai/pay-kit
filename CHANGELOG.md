@@ -1,0 +1,61 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Fixed
+
+- `webhook`: `Verifier.Verify` now enforces the 32-byte minimum secret like
+  `Sign`/`Verify`; timestamp range is bounded (1..`MaxTimestampMs`, `Sign`
+  rejects 0) and the clock window uses overflow-free range comparison;
+  `DecodeAck` reports malformed UUIDs uniformly as `INVALID_ACK`; `ParseEvent`
+  rejects duplicate keys at any nesting depth (including `event_details`) and
+  null numeric fields; `Sign` validates attempt range consistently.
+- `epay`: `SigningContentValues` formats all scalar numbers like JavaScript
+  `String(number)` (1e20, 1e-10, float32, `MinInt64`, `uint64`, `json.Number`),
+  rejects NaN/Inf; callback URL rules align with PerPay (`return_url` matching
+  `out_trade_no` accepted, path `&` rejected with or without query, leading `&`
+  query rejected, `MaxURLBytes=4096` enforced, `MaxFormBytes` aligned to 16 KiB);
+  C1 control characters rejected; invalid UTF-8 keys rejected by `Encode`,
+  `SigningContent`, `SignV1` and `ValidateParam`.
+- `amount`: `AssignCandidate` checks `Occupied[Slot(0)]` for slot 0;
+  `MaxOffsetZeroOnly` expresses zero-offset-only ranges compatibly;
+  `ChannelOrder` returns input order matching its documentation.
+- `qr`: zero-value ECC defaults to M (`ECCLow..ECCHigh` renumbered 1..4,
+  `ECCDefault`); payload rejects Unicode whitespace (`\s`, NBSP, Zs, BOM) and
+  C1 controls; `LaunchURLForPayload` canonicalizes query per PerPay.
+- `channel`: zero-value `Registry.Register` lazily initializes its map.
+- `testkit`/tests/docs: fixed tautological assertions, strengthened vector type
+  test, corrected `docs/CONTRACT.md` claims (3 QR golden cases, empty detail
+  behavior).
+- CI/release: `release.yml` `dry_run` takes effect, pre-release gates run
+  `gofmt`, `go vet`, `go test -race -count=1` and `go mod tidy` drift;
+  best-effort macOS job adds tidy drift check.
+
+## [0.1.0] - 2026-12-29
+
+Initial release of the atomic payment primitives kit.
+
+### Added
+
+- `sign`: `PERPAY-HMAC-SHA256` v1 request signing, verification, target
+  canonicalization, nonce generation, configurable clock skew.
+- `webhook`: `perpay:webhook:v1` signature, strict ACK encode/decode, event
+  payload parsing with unknown-field capture.
+- `epay`: EasyPay V1 (MD5) and V2 (RSA-SHA256) parsing, signing, verification,
+  notification construction and whitelist validation, yuan/cents conversion.
+- `amount`: integer-cent validation, tail-slot allocation with cooldowns,
+  fixed/random/weighted channel selection.
+- `qr`: collection-code payload validation, full QR encoder (byte mode,
+  versions 1-40, ECC L/M/Q/H), deterministic SVG rendering.
+- `channel`: adapter contracts for static-QR reconciler and merchant trade
+  gateway channels, capability matrix, code registry.
+- `ledger`: balanced journal validation, idempotency keys, money formatting.
+- `testkit`: embedded frozen vectors and assertion helpers.
+- Public documentation: README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, and
+  CI workflows for formatting, vet, race tests, module drift, CodeQL, and
+  releases.

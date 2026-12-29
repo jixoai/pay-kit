@@ -1,0 +1,29 @@
+{
+  "api": {
+    "secret_base64url": "a-dHlqRZSOZUkhy3C3qNs4q3jPfB1csgao5qOlBCfI0",
+    "method": "POST",
+    "target": "/v1/orders/%E6%94%B6%E6%AC%BE?order_id=A-1&note=%E6%B5%8B%E8%AF%95",
+    "client_id": "client_test_01",
+    "timestamp": "1786708800",
+    "nonce": "paWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaU",
+    "body_utf8": "{\"amount\":\"10.00\",\"note\":\"收款\\u0000\"}",
+    "signature": "8a71e37ddfaa23364e2610478b15ead1b4de71a43293c31a270b6e001594cbc2",
+    "body_hex": "7b22616d6f756e74223a2231302e3030222c226e6f7465223a22e694b6e6acbe5c7530303030227d",
+    "body_sha256": "67b98328e54aece93728c2bfc3d9a295018f66b820dca03f434dbbf4efdba851",
+    "canonical_target": "/v1/orders/%E6%94%B6%E6%AC%BE?note=%E6%B5%8B%E8%AF%95&order_id=A-1",
+    "canonical_utf8": "PERPAY-HMAC-SHA256\nv1\nPOST\n/v1/orders/%E6%94%B6%E6%AC%BE?note=%E6%B5%8B%E8%AF%95&order_id=A-1\n1786708800\npaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaU\nclient_test_01\n67b98328e54aece93728c2bfc3d9a295018f66b820dca03f434dbbf4efdba851"
+  },
+  "webhook": {
+    "secret_base64url": "ERERERERERERERERERERERERERERERERERERERERERE",
+    "key_id": "c45fbe13-bb39-4d31-a8b4-708bfe8fd9c3",
+    "timestamp": 2000000000123,
+    "delivery_id": "c9b3f2e7-5e8e-4ebd-b8e3-bf45c613eacb",
+    "event_id": "8c5fa229-bd49-482d-a40e-52f475fefcc0",
+    "attempt": 3,
+    "body_utf8": "{\"event_id\":\"exact\",\"amount\":100}",
+    "signature": "v1=cb7b71c26ba48608b813fb3f473caf66e2adde1a04e7cfc6157deb2c826562e6",
+    "body_hex": "7b226576656e745f6964223a226578616374222c22616d6f756e74223a3130307d",
+    "body_sha256": "71d1d27b61f4949ff3b5775faa7a4e1a26b6dbcfe1c1a218d275acf867d584ec",
+    "canonical_utf8": "perpay:webhook:v1\nc45fbe13-bb39-4d31-a8b4-708bfe8fd9c3\n2000000000123\nc9b3f2e7-5e8e-4ebd-b8e3-bf45c613eacb\n8c5fa229-bd49-482d-a40e-52f475fefcc0\n3\n71d1d27b61f4949ff3b5775faa7a4e1a26b6dbcfe1c1a218d275acf867d584ec"
+  }
+}
