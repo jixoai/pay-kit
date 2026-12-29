@@ -99,6 +99,8 @@
   （含 C1 U+0080–U+009F），并须为合法 UTF-8；值不得含 C1 控制字符；解码 `+` → 空格，百分号解码一次并严格校验 UTF-8。
   表单总上限 `MaxFormBytes = 16 KiB`（query + body，对齐 PerPay 的 16 KiB 表单上限）；`notify_url`/`return_url`
   解码后各不超过 `MaxURLBytes = 4096` 字节。
+- 回调 URL 值内部（含 ASCII/Unicode 空白）不允许任何空白字符，也不允许 userinfo（`user@host`）；超长检查在
+  所有解码路径（含 `allowCallbackURLs=false`）生效。
 - 值中出现字面量 `&` 默认拒绝；仅当 `allowCallbackURLs=true` 且 key 为 `notify_url`/`return_url` 时，
   按回调 URL 规则校验（绝对 http/https、无 fragment、路径不含 `&`（不论是否带 query）、query 非空且无空段且不以 `&` 开头、
   query 参数名不含点号、不含易支付保留字段名）。`return_url` 可携带与顶层 `out_trade_no` 一致的 `out_trade_no`
@@ -121,7 +123,8 @@
 - 金额：`MoneyToCents` 接受 `^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$`，拒绝 `0`、`0.00`（小于 1 分）、负数、
   >2 位小数、前导 0、符号/空白/指数/逗号；上限 `9_999_999_998` 分；溢出返回 `invalid_money`。
   `MoneyFromCents` 输出两位小数，负值报错。`MoneyToCents("0")` 解析为 0 分但按最小 1 分规则报错。
-- `TruncateName` 按完整 UTF-8 码点截断至 127 字节（不会截半字符）；`ValidateOutTradeNo` 1–64 位，
+- `TruncateName` 按完整 UTF-8 码点截断至 127 字节（不会截半字符）；非法 UTF-8 字节按 U+FFFD 替换（结果始终合法 UTF-8）；
+  `ValidateCreate` 要求 `name` 非空且非全空白（Unicode 空白）、合法 UTF-8、无 Cc 控制字符（C0/DEL/C1）；`ValidateOutTradeNo` 1–64 位，
   首字符为 ASCII 字母/数字，后续允许字母/数字/`._-`；`ValidateParam` 须为合法 UTF-8、<= 4096 字节且无
   Cc 控制字符（C0/DEL/C1）。
 - 通知字段白名单：`pid trade_no out_trade_no api_trade_no type trade_status addtime endtime name money
@@ -159,7 +162,8 @@
   零值 `ECCLevel(0)` 表示未设置并按 M 处理），RS 纠错与 8 种 mask 惩罚自动选择；
   `EncodeOptions.Mask=0` 表示自动（Go 零值），显式 mask 0 需 `MaskSet=true`；`AutoMask` 强制自动。
   零值 `EncodeOptions{}` 与显式 `ECCMedium` 输出一致。
-  单测通过与参考实现对比逐字节验证（版本 1/3/9/10/40，固定与自动 mask）。
+  单测含 golden 向量（版本 1/3，固定 mask）与自建 decoder 回读；固定 mask 矩阵与外部参考实现逐模块一致，
+  自动 mask 由惩罚规则决定（可能与其它实现选择不同 pattern，但编码结果均可正常解码）。
 - `Payload` 校验：`https?://qr.alipay.com/<[A-Za-z0-9_-]+>(?:\?[^#]*)?`（scheme/host 大小写不敏感，
   原值逐字节保留，`?` 后 query 须非空且不含 `#`），以及 `alipays://platformapi/startapp?saId=10000007&qrcode=<qr.alipay.com link>`；
   其它 URL/自定义 scheme 拒绝。payload 上限 2331 UTF-8 字节，拒绝控制字符（C0/DEL/C1）、反斜杠与

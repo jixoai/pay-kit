@@ -145,7 +145,7 @@ func LaunchURL(link string) (string, error) {
 		// another launch URL.
 		return "", newError(CodeUnsupportedURL, "launch URL requires a qr.alipay.com collection link")
 	}
-	return "alipays://platformapi/startapp?saId=10000007&qrcode=" + url.QueryEscape(link), nil
+	return "alipays://platformapi/startapp?saId=10000007&qrcode=" + encodeURIComponent(link), nil
 }
 
 // LaunchURLForPayload validates an alipays launch URL and rebuilds the
@@ -182,6 +182,26 @@ func LaunchURLForPayload(payload string) (string, error) {
 		return "", err
 	}
 	return canonical, nil
+}
+
+// encodeURIComponent matches JavaScript's encodeURIComponent for the
+// characters left unescaped (A-Z a-z 0-9 - _ . ! ~ * ' ( )) and percent
+// encodes every other byte with uppercase hex, matching PerPay's launch URL.
+func encodeURIComponent(value string) string {
+	const hex = "0123456789ABCDEF"
+	var b strings.Builder
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+			c == '-' || c == '_' || c == '.' || c == '!' || c == '~' || c == '*' || c == '\'' || c == '(' || c == ')' {
+			b.WriteByte(c)
+			continue
+		}
+		b.WriteByte('%')
+		b.WriteByte(hex[c>>4])
+		b.WriteByte(hex[c&0x0F])
+	}
+	return b.String()
 }
 
 // SVGColor is a validated CSS hex color (#RGB or #RRGGBB).

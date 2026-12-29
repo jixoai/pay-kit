@@ -84,11 +84,17 @@ func AssertTimestamp(params Params, now time.Time) error {
 	for i := 0; i < len(timestamp); i++ {
 		seconds = seconds*10 + int64(timestamp[i]-'0')
 	}
-	diff := now.Unix() - seconds
-	if diff < 0 {
-		diff = -diff
+	// Compare as a closed interval to avoid signed overflow on extreme clocks
+	// (e.g. time.Unix(math.MinInt64, 0)): reject out-of-range clocks and
+	// compute bounds with clamping so the +/-300 second window always holds.
+	nowUnix := now.Unix()
+	const maxClock = int64(253402300799) // 9999-12-31T23:59:59Z; well above any 10-digit timestamp
+	if nowUnix < -maxClock || nowUnix > maxClock {
+		return newError(CodeInvalidTimestamp, "server clock is outside the supported range")
 	}
-	if diff > 300 {
+	earliest := nowUnix - 300
+	latest := nowUnix + 300
+	if seconds < earliest || seconds > latest {
 		return newError(CodeInvalidTimestamp, "timestamp differs from the server clock by more than 300 seconds")
 	}
 	return nil
@@ -394,17 +400,26 @@ func MoneyFromCents(cents int64) (string, error) {
 }
 
 // TruncateName truncates a product name to at most 127 UTF-8 bytes without
-// splitting a UTF-8 code point. The result may be empty only if the input is
-// empty; invalid UTF-8 is rejected by callers.
+// splitting a UTF-8 code point. Invalid UTF-8 bytes are replaced with U+FFFD
+// (matching JavaScript's string iteration of ill-formed data), so the result
+// is always valid UTF-8. The result is empty only if the input is empty.
 func TruncateName(value string) string {
-	if len(value) <= MaxNameBytes {
-		return value
+	var b strings.Builder
+	for i := 0; i < len(value); {
+		r, size := utf8.DecodeRuneInString(value[i:])
+		consumed := size
+		if r == utf8.RuneError && size == 1 {
+			r = utf8.RuneError
+		}
+		var buf [utf8.UTFMax]byte
+		n := utf8.EncodeRune(buf[:], r)
+		if b.Len()+n > MaxNameBytes {
+			break
+		}
+		b.Write(buf[:n])
+		i += consumed
 	}
-	cut := MaxNameBytes
-	for cut > 0 && (value[cut]&0xC0) == 0x80 {
-		cut--
-	}
-	return value[:cut]
+	return b.String()
 }
 
 // ValidateOutTradeNo checks the merchant order number: 1-64 ASCII bytes,
@@ -466,11 +481,15 @@ func ValidateCreate(params Params) error {
 	if _, err := ValidateMoneyField(params); err != nil {
 		return err
 	}
-	if params["name"] == "" {
+	name := params["name"]
+	if name == "" || strings.TrimSpace(name) == "" {
 		return newError(CodeMissingParameter, "name parameter is missing")
 	}
-	if len(params["name"]) > MaxFormBytes {
-		return newError(CodeInvalidParameter, "name is too long")
+	if !utf8.ValidString(name) {
+		return newError(CodeInvalidParameter, "name must be valid UTF-8")
+	}
+	if hasControlRune(name) {
+		return newError(CodeInvalidParameter, "name must not contain control characters")
 	}
 	if value, ok := params["param"]; ok {
 		if err := ValidateParam(value); err != nil {

@@ -184,24 +184,73 @@ type Headers struct {
 	Signature  string
 }
 
-// HeadersFromMap extracts webhook headers from a case-insensitive string map.
-// Every required header must be present exactly once; values are not trimmed.
+// HeadersFromMap extracts webhook headers from a single-valued map. Keys are
+// matched case-insensitively as exact ASCII header names (no string folding
+// beyond ASCII), and values are not trimmed. If a map contains the same
+// header more than once under differently-cased keys the result is
+// ambiguous: all conflicting fields are cleared so Verify fails closed
+// instead of accepting whichever entry iteration exposed last. Callers with
+// multi-valued headers (http.Header) should use HeadersFromValues.
 func HeadersFromMap(values map[string]string) Headers {
-	lower := make(map[string]string, len(values))
-	for key, value := range values {
-		lower[strings.ToLower(key)] = value
+	return headersFromPairs(func(yield func(string, string) bool) {
+		for key, value := range values {
+			if !yield(key, value) {
+				return
+			}
+		}
+	})
+}
+
+// HeadersFromValues extracts webhook headers from a multi-valued header map
+// such as http.Header. Header names are matched case-insensitively and each
+// field must have exactly one value across all matching keys; zero or
+// multiple values yield an empty field so Verify fails closed.
+func HeadersFromValues(values map[string][]string) Headers {
+	return headersFromPairs(func(yield func(string, string) bool) {
+		for key, list := range values {
+			for _, value := range list {
+				if !yield(key, value) {
+					return
+				}
+			}
+		}
+	})
+}
+
+func headersFromPairs(iter func(func(string, string) bool)) Headers {
+	want := [...]string{
+		HeaderVersion, HeaderKeyID, HeaderTimestamp, HeaderDeliveryID,
+		HeaderEventID, HeaderAttempt, HeaderSignature,
 	}
-	get := func(name string) string { return lower[strings.ToLower(name)] }
-	h := Headers{
-		Version:    get(HeaderVersion),
-		KeyID:      get(HeaderKeyID),
-		Timestamp:  get(HeaderTimestamp),
-		DeliveryID: get(HeaderDeliveryID),
-		EventID:    get(HeaderEventID),
-		Attempt:    get(HeaderAttempt),
-		Signature:  get(HeaderSignature),
+	var got [7]string
+	var seen [7]int
+	iter(func(key, value string) bool {
+		for i, name := range want {
+			if strings.EqualFold(key, name) {
+				seen[i]++
+				if seen[i] > 1 {
+					got[i] = ""
+				} else {
+					got[i] = value
+				}
+			}
+		}
+		return true
+	})
+	for i := range seen {
+		if seen[i] != 1 {
+			got[i] = ""
+		}
 	}
-	return h
+	return Headers{
+		Version:    got[0],
+		KeyID:      got[1],
+		Timestamp:  got[2],
+		DeliveryID: got[3],
+		EventID:    got[4],
+		Attempt:    got[5],
+		Signature:  got[6],
+	}
 }
 
 // Sign computes the v1=<hex> signature for the signing text. secret must

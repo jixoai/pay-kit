@@ -508,3 +508,47 @@ func min(a, b int) int {
 	}
 	return b
 }
+
+func TestHeadersFromMapAmbiguityFailsClosed(t *testing.T) {
+	v, secret, body := vector(t)
+	now := time.UnixMilli(v.Timestamp)
+	base := map[string]string{
+		webhook.HeaderVersion:    "1",
+		webhook.HeaderKeyID:      v.KeyID,
+		webhook.HeaderTimestamp:  "2000000000123",
+		webhook.HeaderDeliveryID: v.DeliveryID,
+		webhook.HeaderEventID:    v.EventID,
+		webhook.HeaderAttempt:    "3",
+		webhook.HeaderSignature:  v.Signature,
+	}
+	// Same header under two casings must not resolve nondeterministically.
+	dup := map[string]string{}
+	for k, val := range base {
+		dup[k] = val
+	}
+	dup["x-perpay-webhook-signature"] = v.Signature
+	dup["X-PERPAY-WEBHOOK-KEY-ID"] = v.KeyID
+	if _, err := webhook.Verify(webhook.VerifyInput{Secret: secret, Headers: webhook.HeadersFromMap(dup), Body: body}, webhook.WithVerificationTime(now)); err == nil {
+		t.Fatal("conflicting header casings accepted")
+	} else {
+		var we *webhook.Error
+		if !errors.As(err, &we) || we.Code != webhook.CodeInvalidSignature {
+			// key id header is also ambiguous; any format error is fine but signature must not verify
+			if !errors.As(err, &we) || we.Code != webhook.CodeInvalidKeyID {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		}
+	}
+	// Multi-valued headers with duplicates fail closed, single values work.
+	multi := map[string][]string{}
+	for k, val := range base {
+		multi[k] = []string{val}
+	}
+	if _, err := webhook.Verify(webhook.VerifyInput{Secret: secret, Headers: webhook.HeadersFromValues(multi), Body: body}, webhook.WithVerificationTime(now)); err != nil {
+		t.Fatalf("single-valued multi map rejected: %v", err)
+	}
+	multi[webhook.HeaderSignature] = []string{v.Signature, v.Signature + "x"}
+	if _, err := webhook.Verify(webhook.VerifyInput{Secret: secret, Headers: webhook.HeadersFromValues(multi), Body: body}, webhook.WithVerificationTime(now)); err == nil {
+		t.Fatal("duplicate header values accepted")
+	}
+}

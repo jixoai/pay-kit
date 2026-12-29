@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jixoai/pay-kit/epay"
 )
@@ -168,6 +169,18 @@ func TestCallbackURLRulesAndBounds(t *testing.T) {
 		t.Fatal("notify_url with out_trade_no accepted")
 	}
 
+	// Internal whitespace and userinfo are rejected even when no ampersand is present.
+	for _, bad := range []string{
+		"https://shop.example/cb path",
+		"https://shop.example/cb\tpath",
+		"https://shop.example/cb?x=a b",
+		"https://user@shop.example/cb",
+		"https://user:pass@shop.example/cb?x=1&y=2",
+	} {
+		if err := epay.ValidateCallbackURL(bad, ""); err == nil {
+			t.Fatalf("ValidateCallbackURL accepted %q", bad)
+		}
+	}
 	// Path containing & is rejected with or without a query string.
 	for _, bad := range []string{
 		"https://shop.example/a&b",
@@ -199,6 +212,10 @@ func TestCallbackURLRulesAndBounds(t *testing.T) {
 	}
 	if err := epay.ValidateCallbackURL(long, ""); err == nil {
 		t.Fatal("oversized callback accepted by ValidateCallbackURL")
+	}
+	// Long callback URLs are rejected even when callback URL decoding is disabled.
+	if _, err := epay.Parse("notify_url="+percentEncode(long), nil, false); err == nil {
+		t.Fatal("Parse(allowCallbackURLs=false) accepted 4097-byte notify_url")
 	}
 	// Exactly 4096 bytes is accepted.
 	exact := base + strings.Repeat("a", epay.MaxURLBytes-len(base))
@@ -597,6 +614,10 @@ func TestTimestamp(t *testing.T) {
 	wantCode(t, epay.AssertTimestamp(epay.Params{"timestamp": "123"}, now), epay.CodeInvalidTimestamp)
 	wantCode(t, epay.AssertTimestamp(epay.Params{"timestamp": "17939812340"}, now), epay.CodeInvalidTimestamp)
 	wantCode(t, epay.AssertTimestamp(epay.Params{"timestamp": "179398123a"}, now), epay.CodeInvalidTimestamp)
+	// Extreme clocks must not overflow the +/-300 second window.
+	for _, clock := range []int64{math.MinInt64, math.MinInt64 + 1, math.MaxInt64, -1 << 62, 1 << 62} {
+		wantCode(t, epay.AssertTimestamp(epay.Params{"timestamp": "0000000000"}, time.Unix(clock, 0)), epay.CodeInvalidTimestamp)
+	}
 }
 
 func itoa(v int64) string {
@@ -859,6 +880,16 @@ func TestWhitelistAndValidation(t *testing.T) {
 		t.Fatalf("ValidateCreate: %v", err)
 	}
 	wantCode(t, epay.ValidateCreate(epay.Params{"out_trade_no": "A-1", "money": "0", "name": "商品"}), epay.CodeInvalidMoney)
+	wantCode(t, epay.ValidateCreate(epay.Params{"out_trade_no": "A-1", "money": "1.00", "name": " \t\u3000"}), epay.CodeMissingParameter)
+	wantCode(t, epay.ValidateCreate(epay.Params{"out_trade_no": "A-1", "money": "1.00", "name": "bad\x00name"}), epay.CodeInvalidParameter)
+	wantCode(t, epay.ValidateCreate(epay.Params{"out_trade_no": "A-1", "money": "1.00", "name": "bad\x85name"}), epay.CodeInvalidParameter)
+	wantCode(t, epay.ValidateCreate(epay.Params{"out_trade_no": "A-1", "money": "1.00", "name": string([]byte{0xff})}), epay.CodeInvalidParameter)
+	// TruncateName never emits invalid UTF-8 and preserves full code points.
+	invalid := "a" + string([]byte{0xff}) + "b"
+	truncatedInvalid := epay.TruncateName(invalid)
+	if !utf8.ValidString(truncatedInvalid) || truncatedInvalid != "a\ufffdb" {
+		t.Fatalf("TruncateName(invalid) = %q", truncatedInvalid)
+	}
 	wantCode(t, epay.ValidateParam("bad\x00param"), epay.CodeInvalidParameter)
 	if err := epay.ValidateParam("ok"); err != nil {
 		t.Fatalf("ValidateParam ok: %v", err)

@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `epay`: `AssertTimestamp` rejects out-of-range server clocks and compares
+  with clamped bounds (no int64 overflow); `TruncateName` replaces invalid
+  UTF-8 with U+FFFD; `ValidateCreate` rejects whitespace-only names, invalid
+  UTF-8 and control characters; `ValidateCallbackURL` rejects internal
+  whitespace and userinfo; `MaxURLBytes` is enforced on every parse path.
+- `qr`: non-zero `EncodeOptions.Mask` selects that pattern without requiring
+  `MaskSet`; `LaunchURL` uses JavaScript-compatible `encodeURIComponent`
+  escaping (leaves `!*'()` literal) matching PerPay.
+- `ledger`: `ValidateIdempotencyKey` rejects C1 control characters.
+- `webhook`: `HeadersFromMap` / new `HeadersFromValues` clear conflicting
+  duplicate headers so verification fails closed instead of depending on map
+  iteration order.
+- CI: `go test -race -count=1` disables the test cache.
+
 - `webhook`: `Verifier.Verify` now enforces the 32-byte minimum secret like
   `Sign`/`Verify`; timestamp range is bounded (1..`MaxTimestampMs`, `Sign`
   rejects 0) and the clock window uses overflow-free range comparison;

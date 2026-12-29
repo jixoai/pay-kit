@@ -167,7 +167,7 @@ func ValidateIdempotencyKey(key string) (IdempotencyKey, error) {
 		return "", newError(CodeInvalidIdempotency, "idempotency key must not have leading or trailing whitespace")
 	}
 	for _, r := range key {
-		if r < 0x20 || r == 0x7f {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
 			return "", newError(CodeInvalidIdempotency, "idempotency key must not contain control characters")
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -194,6 +195,9 @@ func validateField(key, value string, allowCallbackURLs bool) error {
 	if !validParamKey(key) || !utf8.ValidString(value) || hasC1Control(value) {
 		return newError(CodeInvalidParameters, "parameter contains an array, an invalid name, or unsupported characters")
 	}
+	if callbackURLFields[key] && len(value) > MaxURLBytes {
+		return newError(CodeInvalidReturnURL, "callback URL exceeds 4096 bytes")
+	}
 	if allowCallbackURLs && callbackURLFields[key] {
 		return validateParsedCallbackURL(key, value)
 	}
@@ -240,8 +244,8 @@ func validateCallbackURLTarget(target, matchingOrderNo string, allowMatchingOutT
 	if len(target) > MaxURLBytes {
 		return newError(CodeInvalidReturnURL, "callback URL exceeds 4096 bytes")
 	}
-	if target != strings.TrimSpace(target) {
-		return newError(CodeInvalidReturnURL, "callback URL contains leading or trailing whitespace")
+	if strings.ContainsFunc(target, unicode.IsSpace) {
+		return newError(CodeInvalidReturnURL, "callback URL contains whitespace")
 	}
 	if hasControlRune(target) {
 		return newError(CodeInvalidReturnURL, "callback URL contains control characters")
@@ -252,6 +256,9 @@ func validateCallbackURLTarget(target, matchingOrderNo string, allowMatchingOutT
 	parsed, err := url.Parse(target)
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
 		return newError(CodeInvalidReturnURL, "callback URL must be an absolute http(s) URL")
+	}
+	if parsed.User != nil {
+		return newError(CodeInvalidReturnURL, "callback URL must not contain user information")
 	}
 	idx := strings.IndexByte(target, '?')
 	path := target
