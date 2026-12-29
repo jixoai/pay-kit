@@ -5,52 +5,6 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Fixed
-
-- `epay`: `AssertTimestamp` rejects out-of-range server clocks and compares
-  with clamped bounds (no int64 overflow); `TruncateName` replaces invalid
-  UTF-8 with U+FFFD; `ValidateCreate` rejects whitespace-only names, invalid
-  UTF-8 and control characters; `ValidateCallbackURL` rejects internal
-  whitespace and userinfo; `MaxURLBytes` is enforced on every parse path.
-- `qr`: non-zero `EncodeOptions.Mask` selects that pattern without requiring
-  `MaskSet`; `LaunchURL` uses JavaScript-compatible `encodeURIComponent`
-  escaping (leaves `!*'()` literal) matching PerPay.
-- `ledger`: `ValidateIdempotencyKey` rejects C1 control characters.
-- `webhook`: `HeadersFromMap` / new `HeadersFromValues` clear conflicting
-  duplicate headers so verification fails closed instead of depending on map
-  iteration order.
-- CI: `go test -race -count=1` disables the test cache; removed the
-  best-effort macOS job (queue cancellations made the workflow red).
-
-- `webhook`: `Verifier.Verify` now enforces the 32-byte minimum secret like
-  `Sign`/`Verify`; timestamp range is bounded (1..`MaxTimestampMs`, `Sign`
-  rejects 0) and the clock window uses overflow-free range comparison;
-  `DecodeAck` reports malformed UUIDs uniformly as `INVALID_ACK`; `ParseEvent`
-  rejects duplicate keys at any nesting depth (including `event_details`) and
-  null numeric fields; `Sign` validates attempt range consistently.
-- `epay`: `SigningContentValues` formats all scalar numbers like JavaScript
-  `String(number)` (1e20, 1e-10, float32, `MinInt64`, `uint64`, `json.Number`),
-  rejects NaN/Inf; callback URL rules align with PerPay (`return_url` matching
-  `out_trade_no` accepted, path `&` rejected with or without query, leading `&`
-  query rejected, `MaxURLBytes=4096` enforced, `MaxFormBytes` aligned to 16 KiB);
-  C1 control characters rejected; invalid UTF-8 keys rejected by `Encode`,
-  `SigningContent`, `SignV1` and `ValidateParam`.
-- `amount`: `AssignCandidate` checks `Occupied[Slot(0)]` for slot 0;
-  `MaxOffsetZeroOnly` expresses zero-offset-only ranges compatibly;
-  `ChannelOrder` returns input order matching its documentation.
-- `qr`: zero-value ECC defaults to M (`ECCLow..ECCHigh` renumbered 1..4,
-  `ECCDefault`); payload rejects Unicode whitespace (`\s`, NBSP, Zs, BOM) and
-  C1 controls; `LaunchURLForPayload` canonicalizes query per PerPay.
-- `channel`: zero-value `Registry.Register` lazily initializes its map.
-- `testkit`/tests/docs: fixed tautological assertions, strengthened vector type
-  test, corrected `docs/CONTRACT.md` claims (3 QR golden cases, empty detail
-  behavior).
-- CI/release: `release.yml` `dry_run` takes effect, pre-release gates run
-  `gofmt`, `go vet`, `go test -race -count=1` and `go mod tidy` drift;
-  best-effort macOS job adds tidy drift check.
-
 ## [0.1.0] - 2026-12-29
 
 Initial release of the atomic payment primitives kit.
@@ -74,3 +28,44 @@ Initial release of the atomic payment primitives kit.
 - Public documentation: README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, and
   CI workflows for formatting, vet, race tests, module drift, CodeQL, and
   releases.
+
+### Fixed
+
+- `epay`: `AssertTimestamp` rejects out-of-range server clocks and compares
+  with clamped bounds (no int64 overflow); `TruncateName` replaces invalid
+  UTF-8 with U+FFFD; `ValidateCreate` rejects whitespace-only names, invalid
+  UTF-8 and control characters; `ValidateCallbackURL` rejects internal
+  whitespace and userinfo; `MaxURLBytes` is enforced on every parse path.
+- `qr`: non-zero `EncodeOptions.Mask` selects that pattern without requiring
+  `MaskSet`; `LaunchURL` uses JavaScript-compatible `encodeURIComponent`
+  escaping (leaves `!*'()` literal) matching PerPay.
+- `ledger`: `ValidateIdempotencyKey` rejects C1 control characters.
+- `webhook`: `HeadersFromMap` / new `HeadersFromValues` clear conflicting
+  duplicate headers so verification fails closed instead of depending on map
+  iteration order; `Verify` enforces the 32-byte minimum secret like
+  `Sign`; timestamp range is bounded (1..`MaxTimestampMs`, `Sign` rejects 0)
+  and the clock window uses overflow-free range comparison; `DecodeAck`
+  reports malformed UUIDs uniformly as `INVALID_ACK`; `ParseEvent` rejects
+  duplicate keys at any nesting depth (including `event_details`) and null
+  numeric fields; `Sign` validates attempt range consistently.
+- `epay`: `SigningContentValues` formats all scalar numbers like JavaScript
+  `String(number)` (1e20, 1e-10, float32, `MinInt64`, `uint64`, `json.Number`),
+  rejects NaN/Inf; callback URL rules align with PerPay (`return_url` matching
+  `out_trade_no` accepted, path `&` rejected with or without query, leading `&`
+  query rejected, `MaxURLBytes=4096` enforced, `MaxFormBytes` aligned to 16 KiB);
+  C1 control characters rejected; invalid UTF-8 keys rejected by `Encode`,
+  `SigningContent`, `SignV1` and `ValidateParam`.
+- `amount`: `AssignCandidate` checks `Occupied[Slot(0)]` for slot 0;
+  `MaxOffsetZeroOnly` expresses zero-offset-only ranges compatibly;
+  `ChannelOrder` returns input order matching its documentation.
+- `qr`: zero-value ECC defaults to M (`ECCLow..ECCHigh` renumbered 1..4,
+  `ECCDefault`); payload rejects Unicode whitespace (`\s`, NBSP, Zs, BOM) and
+  C1 controls; `LaunchURLForPayload` canonicalizes query per PerPay.
+- `channel`: zero-value `Registry.Register` lazily initializes its map.
+- `testkit`/tests/docs: fixed tautological assertions, strengthened vector type
+  test, corrected `docs/CONTRACT.md` claims (3 QR golden cases, empty detail
+  behavior).
+- CI/release: `release.yml` `dry_run` takes effect, pre-release gates run
+  `gofmt`, `go vet`, `go test -race -count=1` and `go mod tidy` drift; CI runs
+  ubuntu and windows only (`-count=1`), avoiding best-effort macOS queue
+  cancellations that turned runs red.
