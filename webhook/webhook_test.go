@@ -428,6 +428,20 @@ func TestEventParsingAndUnknownFields(t *testing.T) {
 		t.Fatalf("event_details not decoded: %+v", event.EventDetails)
 	}
 
+	// Negative payable (lucky red packet discount): payable < requested is valid.
+	discounted := strings.Replace(string(body), `"payable_amount_cents":1003`, `"payable_amount_cents":999`, 1)
+	discounted = strings.Replace(discounted, `"received_amount_cents":1003`, `"received_amount_cents":999`, 1)
+	dev, err := webhook.ParseEvent([]byte(discounted))
+	if err != nil {
+		t.Fatalf("ParseEvent negative tail: %v", err)
+	}
+	if dev.RequestedAmountCents != 1000 || dev.PayableAmountCents != 999 || dev.ReceivedAmountCents != 999 {
+		t.Fatalf("unexpected discounted amounts: %+v", dev)
+	}
+	if _, err := webhook.ParseEvent([]byte(strings.Replace(string(body), `"payable_amount_cents":1003`, `"payable_amount_cents":0`, 1))); err == nil {
+		t.Fatal("payable 0 accepted")
+	}
+
 	// A future event type parses and can be ignored by callers.
 	futureType := bytes.Replace(body, []byte("PAYMENT_CONFIRMED"), []byte("SOMETHING_NEW"), 1)
 	future, err := webhook.ParseEvent(futureType)

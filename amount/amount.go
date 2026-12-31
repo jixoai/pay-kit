@@ -1,5 +1,6 @@
 // Package amount provides pure functions for integer-cent amount validation,
-// tail-slot allocation (1..99 cents added to the original price), cooldown
+// signed tail-slot allocation (-0.10..+0.10 yuan relative to the original
+// price, negative offsets first as a lucky-red-packet discount), cooldown
 // bookkeeping, and channel selection.
 //
 // Nothing in this package shares state or performs I/O. Callers pass the
@@ -23,16 +24,17 @@ const (
 	// MaxPayableCents is the largest payable amount: MaxCents + 1.
 	MaxPayableCents int64 = MaxCents + 1
 
-	// MinTailSlot is the smallest tail offset in cents.
-	MinTailSlot Slot = 1
-	// MaxTailSlot is the largest tail offset in cents.
-	MaxTailSlot Slot = 99
-	// TailSlotCount is the number of tail slots (99).
-	TailSlotCount = 99
+	// MinTailSlot is the largest negative tail offset in cents (-0.10 yuan).
+	MinTailSlot Slot = -10
+	// MaxTailSlot is the largest positive tail offset in cents (+0.10 yuan).
+	MaxTailSlot Slot = 10
+	// TailSlotCount is the number of signed tail slots (-10..+10 = 21).
+	TailSlotCount = 21
 	// MaxOffsetZeroOnly selects a zero-offset-only range (payable == base):
 	// AssignInput.MaxOffset = MaxOffsetZeroOnly together with
-	// AllowZeroOffset=true considers slot 0 exclusively.
-	MaxOffsetZeroOnly Slot = -1
+	// AllowZeroOffset=true considers slot 0 exclusively. It is outside the
+	// signed slot range (-10..+10).
+	MaxOffsetZeroOnly Slot = -1000
 
 	// DefaultCooldown is the default reuse cooldown.
 	DefaultCooldown = 600 * time.Second
@@ -101,18 +103,20 @@ func ValidateCents(cents int64) error {
 	return nil
 }
 
-// Slot is a tail offset in cents: 1..99 means +0.01 to +0.99 yuan.
+// Slot is a signed tail offset in cents: -10..+10 means -0.10..+0.10 yuan
+// relative to the original price (negative offsets are the lucky-red-packet
+// discount, positive offsets are a handling fee).
 type Slot int
 
-// Validate reports whether s is in 1..99.
+// Validate reports whether s is in -10..+10.
 func (s Slot) Validate() error {
 	if s < MinTailSlot || s > MaxTailSlot {
-		return newError(CodeInvalidSlot, "tail slot must be between 1 and 99 cents")
+		return newError(CodeInvalidSlot, "tail slot must be between -10 and 10 cents")
 	}
 	return nil
 }
 
-// Valid reports whether s is in 1..99.
+// Valid reports whether s is in -10..+10.
 func (s Slot) Valid() bool {
 	return s >= MinTailSlot && s <= MaxTailSlot
 }
@@ -158,14 +162,15 @@ type OccupiedSet map[Slot]SlotState
 type AssignInput struct {
 	// BaseCents is the original price in cents.
 	BaseCents int64
-	// MaxOffset is the largest tail offset allowed, 1..99. Zero (the Go zero
-	// value) defaults to MaxTailSlot for backward compatibility. Set
-	// MaxOffset=MaxOffsetZeroOnly together with AllowZeroOffset=true to allow
-	// only offset 0.
+	// MaxOffset is the magnitude of the tail-slot range: scanning considers
+	// -MaxOffset..-1, then 0 (only when AllowZeroOffset is set), then
+	// +1..+MaxOffset. It must be 1..10. Zero (the Go zero value) defaults to
+	// MaxTailSlot for backward compatibility. Set MaxOffset=MaxOffsetZeroOnly
+	// together with AllowZeroOffset=true to allow only offset 0.
 	MaxOffset Slot
-	// AllowZeroOffset permits slot 0 (payable == base). When false, scanning
-	// starts at slot 1. Slot 0 participates in Occupied bookkeeping like every
-	// other slot whenever it is scanned.
+	// AllowZeroOffset permits slot 0 (payable == base). When false, slot 0 is
+	// skipped. Slot 0 participates in Occupied bookkeeping like every other
+	// slot whenever it is scanned.
 	AllowZeroOffset bool
 	// Occupied maps each used or cooling-down slot (including slot 0 when
 	// AllowZeroOffset is set) to its state.
@@ -174,14 +179,17 @@ type AssignInput struct {
 	Now time.Time
 }
 
-// AssignCandidate selects the smallest available tail offset, scanning
-// ascending from 0 (when AllowZeroOffset) or 1 up to MaxOffset, mirroring
-// PerPay's allocateAmountSlot: ascending offsets pick the smallest available
-// amount whether new or reused. Slots that are InUse are skipped. Slots whose
-// CooldownUntil is after Now are skipped and recorded so an exhausted result
-// reports the earliest RetryAfter. On exhaustion the error is *Error with
-// CodeNoSlot and a non-zero RetryAfter when any skipped slot was cooling
-// down; for an in-use slot the caller must release it, so RetryAfter is zero.
+// AssignCandidate selects the preferred available tail offset: negative
+// offsets first (-1, -2, ..., -MaxOffset; systematically the largest discount
+// first, mirroring the "lucky red packet" rule), then slot 0 when
+// AllowZeroOffset is set, then positive offsets (+1, ..., +MaxOffset).
+// Slots that are InUse are skipped. Slots whose CooldownUntil is after Now are
+// skipped and recorded so an exhausted result reports the earliest RetryAfter.
+// Negative slots that would push the payable below MinCents (1) and positive
+// slots that would exceed MaxPayableCents are skipped. On exhaustion the error
+// is *Error with CodeNoSlot and a non-zero RetryAfter when any skipped slot was
+// cooling down; for in-use slots the caller must release them, so RetryAfter
+// is zero.
 func AssignCandidate(input AssignInput) (Allocation, error) {
 	if err := ValidateCents(input.BaseCents); err != nil {
 		return Allocation{}, err
@@ -197,39 +205,64 @@ func AssignCandidate(input AssignInput) (Allocation, error) {
 	} else if maxOffset == 0 {
 		maxOffset = MaxTailSlot
 	}
-	if !zeroOnly && (maxOffset < MinTailSlot || maxOffset > MaxTailSlot) {
-		return Allocation{}, newError(CodeInvalidOffset, "maximum offset must be between 1 and 99")
+	if !zeroOnly && (maxOffset < 1 || maxOffset > MaxTailSlot) {
+		return Allocation{}, newError(CodeInvalidOffset, "maximum offset must be between 1 and 10")
 	}
-	if !zeroOnly && input.BaseCents > MaxPayableCents-int64(maxOffset) {
-		// Cap the effective offset so base + offset never exceeds MaxPayableCents.
-		maxOffset = Slot(MaxPayableCents - input.BaseCents)
-		if maxOffset < MinTailSlot {
-			return Allocation{}, newError(CodeInvalidOffset, "base amount leaves no payable tail offset")
+	// Cap the positive bound so base + offset never exceeds MaxPayableCents.
+	posMax := int64(maxOffset)
+	if !zeroOnly && posMax > MaxPayableCents-input.BaseCents {
+		posMax = MaxPayableCents - input.BaseCents
+		if posMax < 0 {
+			posMax = 0
 		}
 	}
-	start := int(MinTailSlot)
-	if input.AllowZeroOffset {
-		start = 0
+	// Cap the negative bound so base + offset never drops below MinCents.
+	negMax := int64(maxOffset)
+	if negMax > input.BaseCents-MinCents {
+		negMax = input.BaseCents - MinCents
+	}
+	if negMax < 0 {
+		negMax = 0
 	}
 	var earliest time.Time
 	var hasEarliest bool
-	for offset := start; offset <= int(maxOffset); offset++ {
-		slot := Slot(offset)
+	trySlot := func(slot Slot) (Allocation, bool) {
 		state, tracked := input.Occupied[slot]
 		if !tracked {
-			return Allocation{Slot: slot, PayableCents: input.BaseCents + int64(slot)}, nil
+			return Allocation{Slot: slot, PayableCents: input.BaseCents + int64(slot)}, true
 		}
 		if state.InUse {
-			continue
+			return Allocation{}, false
 		}
 		if state.CooldownUntil.After(input.Now) {
 			if !hasEarliest || state.CooldownUntil.Before(earliest) {
 				earliest = state.CooldownUntil
 				hasEarliest = true
 			}
-			continue
+			return Allocation{}, false
 		}
-		return Allocation{Slot: slot, PayableCents: input.BaseCents + int64(slot)}, nil
+		return Allocation{Slot: slot, PayableCents: input.BaseCents + int64(slot)}, true
+	}
+	if zeroOnly {
+		if alloc, ok := trySlot(0); ok {
+			return alloc, nil
+		}
+	} else {
+		for mag := int64(1); mag <= negMax; mag++ {
+			if alloc, ok := trySlot(Slot(-mag)); ok {
+				return alloc, nil
+			}
+		}
+		if input.AllowZeroOffset {
+			if alloc, ok := trySlot(0); ok {
+				return alloc, nil
+			}
+		}
+		for mag := int64(1); mag <= posMax; mag++ {
+			if alloc, ok := trySlot(Slot(mag)); ok {
+				return alloc, nil
+			}
+		}
 	}
 	err := &Error{Code: CodeNoSlot, Message: "all tail slots in range are occupied or cooling down"}
 	if hasEarliest {
@@ -238,10 +271,11 @@ func AssignCandidate(input AssignInput) (Allocation, error) {
 	return Allocation{}, err
 }
 
-// NextSlot picks the smallest available slot from 1..99 for the given
-// occupied set and current time. It is shorthand for AssignCandidate with
-// BaseCents=1, MaxOffset=99 and AllowZeroOffset=false, and the returned
-// Allocation carries PayableCents=1+slot.
+// NextSlot picks the preferred available signed slot for the given occupied
+// set and current time. It is shorthand for AssignCandidate with BaseCents=1,
+// MaxOffset=MaxTailSlot and AllowZeroOffset=false (negative slots cannot
+// apply to BaseCents=1, so it yields +1..+10), and the returned Allocation
+// carries PayableCents=1+slot.
 func NextSlot(occupied OccupiedSet, now time.Time) (Slot, error) {
 	allocation, err := AssignCandidate(AssignInput{BaseCents: 1, MaxOffset: MaxTailSlot, Occupied: occupied, Now: now})
 	if err != nil {

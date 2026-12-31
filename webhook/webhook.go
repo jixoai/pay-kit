@@ -793,7 +793,7 @@ func ParseEvent(body []byte) (Event, error) {
 	if event.Currency != "CNY" {
 		return Event{}, newError(CodeInvalidEvent, "currency must be CNY")
 	}
-	if event.RequestedAmountCents < 1 || event.PayableAmountCents < event.RequestedAmountCents ||
+	if event.RequestedAmountCents < 1 || event.PayableAmountCents < 1 ||
 		event.ReceivedAmountCents < 0 || event.OrderVersion < 1 || event.OccurredAt < 0 {
 		return Event{}, newError(CodeInvalidEvent, "event amounts or versions are out of range")
 	}

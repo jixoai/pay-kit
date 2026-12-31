@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-31
+
+### Changed
+
+- `amount`: tail slots are now signed `-10..+10` cents relative to the base amount
+  (`MinTailSlot=-10`, `MaxTailSlot=10`, `TailSlotCount=21`). `AssignCandidate`
+  scans negative offsets first (`-1..-MaxOffset`), then slot 0 when
+  `AllowZeroOffset` is set, then positives (`+1..+MaxOffset`); offsets that would
+  push payable outside `1..MaxPayableCents` are skipped; `MaxOffsetZeroOnly` is now
+  `-1000` (outside the signed range) and `MaxOffset` must be `1..10`.
+- `webhook.ParseEvent`: `payable_amount_cents` must be `>= 1` only (the previous
+  `payable >= requested` rule rejected negative-tail / lucky-red-packet orders);
+  `received_amount_cents >= 0` and `requested_amount_cents >= 1` are unchanged.
+- `NextSlot` keeps the `BaseCents=1` shorthand (negatives are impossible at base 1,
+  so it yields `+1..+10`).
+
 ## [0.1.0] - 2026-12-29
 
 Initial release of the atomic payment primitives kit.
